@@ -104,6 +104,6 @@ Validation : Une réservation est enregistrée seulement si les validations pré
 
 ### Niveau 2
 
-1. 
-2. 
-3. 
+1. On garde l'argent en nombres entiers (Ariary) pour éviter les erreurs de calcul avec les nombres à virgule. En PHP, 0.1 + 0.2 == 0.3 donne false, car certains nombres décimaux ne sont pas représentés exactement en mémoire. Les entiers permettent donc d'avoir des montants plus fiables.
+2. On marque une réservation comme « annulée » au lieu de supprimer la ligne pour conserver l'historique. Si on supprimait la réservation, on perdrait notamment le nom du client et le montant initial de la réservation. On perdrait aussi les informations sur la date d'annulation et le remboursement.
+3. On passe la date du jour en paramètre pour ne pas dépendre de l'horloge du serveur. Cela présente deux avantages pour les tests : on peut toujours utiliser la même date de référence et obtenir les mêmes résultats, et on peut tester facilement plusieurs situations en changeant la date du jour.
