@@ -63,6 +63,19 @@ Flight::route('POST /reserver', function () {
             }
         }
     }
+
+    // Verifier si le menu existe
+if ($message == null) {
+    $reqMenu = $pdo->prepare(
+        'SELECT COUNT(*) FROM menus WHERE code = :menu'
+    );
+
+    $reqMenu->execute(['menu' => $menu]);
+
+    if ($reqMenu->fetchColumn() == 0) {
+        $message = "R1 : Le menu choisi n'existe pas.";
+    }
+}
     // 3. Vérification R2
     if ($message == null) {
         // Vérifier les dates
@@ -220,5 +233,113 @@ Flight::route('POST /reserver', function () {
         'dateJour' => $dateJour
     ]);
 });
+// T6 : ANNULER UNE RESERVATION
+Flight::route('POST /annuler/@id', function ($id) {
 
+    $pdo = Database::connexion();
+
+    $message = null;
+    $type = 'erreur';
+
+    // Recuperer la date du jour
+    $dateJour = trim($_POST['date_jour'] ?? '2026-03-02');
+
+    // Verifier la date du jour
+    $dateAnnulation = DateTimeImmutable::createFromFormat('!Y-m-d', $dateJour);
+
+    if ($dateAnnulation === false) {
+        $message = "Date d'annulation invalide.";
+    }
+
+    if ($message == null) {
+        if ($dateAnnulation->format('Y-m-d') != $dateJour) {
+            $message = "Date d'annulation invalide.";
+        }
+    }
+
+    // Recuperer la reservation
+    if ($message == null) {
+        $req = $pdo->prepare(
+            'SELECT * FROM reservations WHERE id = :id'
+        );
+
+        $req->execute(['id' => $id]);
+
+        $reservation = $req->fetch();
+
+        if ($reservation === false) {
+            $message = "Réservation introuvable.";
+        }
+    }
+
+    if ($message == null) {
+
+        // Verifier si la reservation est deja annulee
+        if ($reservation['statut'] != 'confirmee') {
+            $message = "Cette réservation est déjà annulée ou ne peut pas être annulée.";
+        }
+    }
+
+    if ($message == null) {
+
+        $dateDebut = new DateTimeImmutable($reservation['date_debut']);
+
+        // Refuser si la reservation a deja commence
+        if ($dateDebut < $dateAnnulation) {
+            $message = "Impossible d'annuler : la réservation a déjà commencé.";
+        } else {
+
+            // Calculer le nombre de jours avant le debut
+            $delai = $dateAnnulation->diff($dateDebut)->days;
+
+            $montant = (int)$reservation['montant'];
+
+            // R8 : Calculer le remboursement
+            if ($delai >= 7) {
+                $remboursement = $montant;
+            } else {
+                if ($delai >= 3) {
+                    $remboursement = (int)($montant * 50 / 100);
+                } else {
+                    $remboursement = 0;
+                }
+            }
+
+            // Mettre a jour la reservation
+            $req = $pdo->prepare(
+                "UPDATE reservations
+                 SET statut = 'annulee',
+                     date_annulation = :date_annulation,
+                     remboursement = :remboursement
+                 WHERE id = :id"
+            );
+
+            $req->execute([
+                'date_annulation' => $dateJour,
+                'remboursement' => $remboursement,
+                'id' => $id
+            ]);
+
+            $message = "Réservation annulée. Remboursement : "
+                     . $remboursement . " Ar.";
+
+            $type = 'succes';
+        }
+    }
+    // Reafficher la page d'accueil
+    Flight::render('accueil', [
+        'reservations' => $pdo->query(
+            'SELECT * FROM reservations ORDER BY date_debut, id'
+        )->fetchAll(),
+
+        'menus' => $pdo->query(
+            'SELECT code, libelle, prix FROM menus ORDER BY prix'
+        )->fetchAll(),
+
+        'message' => $message,
+        'type' => $type,
+        'saisie' => [],
+        'dateJour' => $dateJour
+    ]);
+});
 Flight::start();
