@@ -103,7 +103,42 @@ Flight::route('POST /reserver', function () {
         }
     }
 
+     // R3 : LA RESERVATION DOIT COMMENCER AU MOINS 2 JOURS APRES
+     if ($message == null) {
+        $dateMinimum = new DateTimeImmutable($dateJour);
+        $dateMinimum = $dateMinimum->modify('+2 days');
 
+        if ($dateDebut < $dateMinimum) {
+            $message = 'La réservation doit commencer au moins 2 jours après la date du jour.';
+        }
+    }
+
+    // R4 : VERIFICATION DE LA CAPACITE DE LA CANTINE
+    if ($message == null) {
+        $nombreCouverts = (int)$couvertsTexte;
+        $dateControle = $dateDebut;
+
+        while ($dateControle <= $dateFin) {
+            $date = $dateControle->format('Y-m-d');
+
+            $req = $pdo->prepare(
+                "SELECT COALESCE(SUM(couverts), 0)
+                 FROM reservations
+                 WHERE statut = 'confirmee'
+                 AND :date BETWEEN date_debut AND date_fin"
+            );
+
+            $req->execute(['date' => $date]);
+            $couvertsExistants = (int)$req->fetchColumn();
+
+            if ($couvertsExistants + $nombreCouverts > 120) {
+                $message = 'La capacité maximale de 120 couverts est dépassée pour le ' . $date . '.';
+                break;
+            }
+
+            $dateControle = $dateControle->modify('+1 day');
+        }
+    }
     // 4. Enregistrer la réservation si aucune erreur
     if ($message == null) {
         $sql = "INSERT INTO reservations
