@@ -4,10 +4,10 @@
 
 | | Nom et prénom | Numéro d'étudiant | Identifiant GitHub ou GitLab |
 |---|---|---|---|
-| Étudiant A | | ETU | |
-| Étudiant B | | ETU | |
+| Étudiant A |MAMIZO Ida Riantsoa| ETU004891 |Riantsoa07 |
+| Étudiant B |RAFALIARISOA Felaniaina Lucie | ETU004911 |Felana42 |
 
-Adresse du dépôt public : 
+Adresse du dépôt public : https://github.com/Riantsoa07/cantine-s3-Riantsoa-Felana.git
 
 ---
 
@@ -80,7 +80,17 @@ Cherchez une méthode avec `intdiv` ou avec `%` (le reste de la division), puis 
 
 ## Nos décisions
 
-(Écrivez ici les choix du binôme : où se trouve chaque règle, pourquoi, les difficultés.)
+T1 : L'étudiant A a créé la route POST /reserver dans public/index.php pour récupérer les données du formulaire et enregistrer une réservation avec un montant initial de 0 Ariary.
+
+T2 : L'étudiant A a ajouté les validations R1 et R2 dans public/index.php pour vérifier les informations du client, le nombre de couverts, le menu et les dates.
+
+T3 : L'étudiant B est responsable des règles R3 et R4 concernant le délai minimum de réservation et la disponibilité des places.
+
+Organisation : Nous avons choisi de garder les routes et les validations dans public/index.php pour conserver une structure simple et facile à comprendre.
+
+Base de données : Nous utilisons PDO et des requêtes préparées pour communiquer avec SQLite.
+
+Validation : Une réservation est enregistrée seulement si les validations précédentes sont correctes.
 
 ---
 
@@ -88,9 +98,9 @@ Cherchez une méthode avec `intdiv` ou avec `%` (le reste de la division), puis 
 
 ### Niveau 1
 
-1. 
-2. 
-3. 
+1. Les contrôles du navigateur facilitent la saisie des informations, mais ils peuvent être contournés par l'utilisateur. Il faut donc vérifier les données aussi avec PHP avant de les enregistrer dans la base de données.
+2. Une réservation annulée libère les places qui étaient réservées. Elle ne doit donc plus être comptée dans le total des couverts. Sinon, le système peut refuser une nouvelle réservation alors qu'il reste des places disponibles.
+3. L'ordre fixe permet d'afficher une seule erreur, en commençant par la première règle non respectée. Par exemple, si le nom du client est vide et que le nombre de couverts est égal à zéro, le système affiche d'abord l'erreur R1 concernant le nom.
 
 ### Niveau 2
 
