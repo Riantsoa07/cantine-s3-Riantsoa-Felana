@@ -108,7 +108,7 @@ Flight::route('POST /reserver', function () {
         $dateMinimum = new DateTimeImmutable($dateJour);
         $dateMinimum = $dateMinimum->modify('+2 days');
 
-        if ($dateDebut < $dateMinimum) {
+        if ($debut < $dateMinimum) {
             $message = 'La réservation doit commencer au moins 2 jours après la date du jour.';
         }
     }
@@ -116,11 +116,10 @@ Flight::route('POST /reserver', function () {
     // R4 : VERIFICATION DE LA CAPACITE DE LA CANTINE
     if ($message == null) {
         $nombreCouverts = (int)$couvertsTexte;
-        $dateControle = $dateDebut;
+        $dateControle = $debut;
 
-        while ($dateControle <= $dateFin) {
+        while ($dateControle <= $fin) {
             $date = $dateControle->format('Y-m-d');
-
             $req = $pdo->prepare(
                 "SELECT COALESCE(SUM(couverts), 0)
                  FROM reservations
@@ -139,14 +138,54 @@ Flight::route('POST /reserver', function () {
             $dateControle = $dateControle->modify('+1 day');
         }
     }
+
+    $montant = 0;
+
+    if ($message == null) {
+    
+        // Recuperer le prix du menu
+        $reqPrix = $pdo->prepare(
+            'SELECT prix FROM menus WHERE code = :menu'
+        );
+    
+        $reqPrix->execute(['menu' => $menu]);
+    
+        $prixMenu = (int)$reqPrix->fetchColumn();
+    
+        // Calcul du nombre de jours
+        $nombreJours = $debut->diff($fin)->days + 1;
+    
+        // Calcul du nombre total de repas
+        $totalRepas = (int)$couvertsTexte * $nombreJours;
+    
+        // R5 : Calcul du montant de base
+        $montant = $prixMenu * $totalRepas;
+    
+        // Calcul du delai avant la reservation
+        $dateReservation = new DateTimeImmutable($dateJour);
+        $delai = $dateReservation->diff($debut)->days;
+    
+        // R5 : Majoration de 10% si le delai est entre 2 et 4 jours
+        if ($delai >= 2 and $delai <= 4) {
+            $montant = $montant + ($montant * 10 / 100);
+        }
+    
+        // R6 : Reduction de 10% si au moins 100 repas
+        if ($totalRepas >= 100) {
+            $montant = $montant - ($montant * 10 / 100);
+        }
+    
+        // R7 : Arrondir au prochain 100 Ariary
+        $montant = ceil($montant / 100) * 100;
+    }
     // 4. Enregistrer la réservation si aucune erreur
     if ($message == null) {
         $sql = "INSERT INTO reservations
-                (client, menu, couverts, date_debut, date_fin,
-                 montant, statut, date_reservation, remboursement)
-                VALUES
-                (:client, :menu, :couverts, :date_debut, :date_fin,
-                 0, 'confirmee', :date_reservation, 0)";
+        (client, menu, couverts, date_debut, date_fin,
+         montant, statut, date_reservation, remboursement)
+        VALUES
+        (:client, :menu, :couverts, :date_debut, :date_fin,
+         :montant, 'confirmee', :date_reservation, 0)";
         $requete = $pdo->prepare($sql);
         $requete->execute([
             ':client' => $client,
@@ -154,6 +193,7 @@ Flight::route('POST /reserver', function () {
             ':couverts' => $nombre,
             ':date_debut' => $dateDebut,
             ':date_fin' => $dateFin,
+            ':montant' => $montant,
             ':date_reservation' => $dateJour
         ]);
         $message = "Réservation enregistrée avec succès.";
