@@ -7,7 +7,6 @@ require __DIR__ . '/../vendor/autoload.php';
 use App\Database;
 
 Flight::set('flight.views.path', __DIR__ . '/../views');
-
 // Afficher la page d'accueil
 Flight::route('GET /', function () {
     $pdo = Database::connexion();
@@ -27,49 +26,110 @@ Flight::route('GET /', function () {
         'dateJour' => '2026-03-02'
     ]);
 });
-
-
 // Enregistrer une réservation
 Flight::route('POST /reserver', function () {
-
-    // 1. Connexion à la base de données
     $pdo = Database::connexion();
-
-    // 2. Récupérer les données du formulaire
+    // 1. Récupérer les données du formulaire
     $client = trim($_POST['client'] ?? '');
     $menu = trim($_POST['menu'] ?? '');
-    $couverts = (int) ($_POST['couverts'] ?? 0);
+    $couvertsTexte = trim($_POST['couverts'] ?? '');
     $dateDebut = trim($_POST['date_debut'] ?? '');
     $dateFin = trim($_POST['date_fin'] ?? '');
     $dateJour = trim($_POST['date_jour'] ?? '');
 
-    // 3. Préparer la requête SQL
-    $sql = "INSERT INTO reservations
-            (client, menu, couverts, date_debut, date_fin,
-             montant, statut, date_reservation, remboursement)
-            VALUES
-            (:client, :menu, :couverts, :date_debut, :date_fin,
-             0, 'confirmee', :date_reservation, 0)";
-
-    $requete = $pdo->prepare($sql);
-    // 4. Exécuter la requête avec les valeurs du formulaire
-    $requete->execute([
-        ':client' => $client,
-        ':menu' => $menu,
-        ':couverts' => $couverts,
-        ':date_debut' => $dateDebut,
-        ':date_fin' => $dateFin,
-        ':date_reservation' => $dateJour
-    ]);
-    // 5. Préparer le message de résultat
-    $message = "Réservation enregistrée avec succès.";
+    $message = null;
     $type = 'succes';
-    // 6. Réafficher la page avec les nouvelles réservations
+
+
+    // 2. Vérification R1
+
+    // Vérifier le nom du client
+    if (preg_match('/\A.{1,40}\z/us', $client) != 1) {
+        $message = "R1 : Le nom doit contenir entre 1 et 40 caractères.";
+    }
+    // Vérifier le nombre de couverts
+    if ($message == null) {
+        $nombre = filter_var($couvertsTexte, FILTER_VALIDATE_INT);
+        if ($nombre === false) {
+            $message = "R1 : Le nombre de couverts doit être un entier.";
+        }
+        if ($message == null) {
+            if ($nombre < 1) {
+                $message = "R1 : Minimum 1 couvert.";
+            }
+
+            if ($nombre > 50) {
+                $message = "R1 : Maximum 50 couverts.";
+            }
+        }
+    }
+    // 3. Vérification R2
+    if ($message == null) {
+        // Vérifier les dates
+        $debut = DateTimeImmutable::createFromFormat('!Y-m-d', $dateDebut);
+        $fin = DateTimeImmutable::createFromFormat('!Y-m-d', $dateFin);
+        if ($debut === false) {
+            $message = "R2 : Date de début invalide.";
+        }
+        if ($message == null) {
+            if ($debut->format('Y-m-d') != $dateDebut) {
+                $message = "R2 : Format de date de début invalide.";
+            }
+        }
+        if ($message == null) {
+            if ($fin === false) {
+                $message = "R2 : Date de fin invalide.";
+            }
+        }
+        if ($message == null) {
+            if ($fin->format('Y-m-d') != $dateFin) {
+                $message = "R2 : Format de date de fin invalide.";
+            }
+        }
+        if ($message == null) {
+
+            if ($fin < $debut) {
+                $message = "R2 : La date de fin doit être après la date de début.";
+            }
+        }
+        if ($message == null) {
+
+            $difference = $debut->diff($fin);
+            $nombreJours = $difference->days + 1;
+
+            if ($nombreJours > 5) {
+                $message = "R2 : La réservation ne doit pas dépasser 5 jours.";
+            }
+        }
+    }
+
+
+    // 4. Enregistrer la réservation si aucune erreur
+    if ($message == null) {
+        $sql = "INSERT INTO reservations
+                (client, menu, couverts, date_debut, date_fin,
+                 montant, statut, date_reservation, remboursement)
+                VALUES
+                (:client, :menu, :couverts, :date_debut, :date_fin,
+                 0, 'confirmee', :date_reservation, 0)";
+        $requete = $pdo->prepare($sql);
+        $requete->execute([
+            ':client' => $client,
+            ':menu' => $menu,
+            ':couverts' => $nombre,
+            ':date_debut' => $dateDebut,
+            ':date_fin' => $dateFin,
+            ':date_reservation' => $dateJour
+        ]);
+        $message = "Réservation enregistrée avec succès.";
+    } else {
+        $type = 'erreur';
+    }
+
     Flight::render('accueil', [
         'reservations' => $pdo->query(
             'SELECT * FROM reservations ORDER BY date_debut, id'
         )->fetchAll(),
-
         'menus' => $pdo->query(
             'SELECT code, libelle, prix FROM menus ORDER BY prix'
         )->fetchAll(),
@@ -78,7 +138,7 @@ Flight::route('POST /reserver', function () {
         'saisie' => [
             'client' => $client,
             'menu' => $menu,
-            'couverts' => (string) $couverts,
+            'couverts' => $couvertsTexte,
             'date_debut' => $dateDebut,
             'date_fin' => $dateFin
         ],
